@@ -127,6 +127,8 @@ if (!function_exists('routeIsByPassed')) {
     {
         try {
             $path = request()->path();
+            // Only a Kompo call is matched against its referrer's route: any other request is not bypassed here.
+            $currentRoute = null;
 
             if ($path == '_kompo') {
                 $referrerRoute = request()->headers->get('referer');

@@ -68,14 +68,21 @@ class SecurityMetadataRegistry
      * Compute all class-level security metadata for a model class.
      * Creates ONE model instance for reflection, extracts everything needed,
      * then discards the instance.
+     *
+     * The instance is built without its constructor: HasSecurity::onBoot() asks for this metadata from inside the
+     * model's boot(), and Laravel 13 throws when a model is constructed while it is still booting. Only class-level
+     * declarations are read here (contracts, constants, property defaults, the table name), so the constructor is not
+     * needed. Any other failure propagates: metadata left empty would drop the model's security without a word.
      */
     protected static function compute(string $modelClass): array
     {
-        try {
-            $model = new $modelClass;
-        } catch (\Throwable $e) {
+        $reflection = class_exists($modelClass) ? new \ReflectionClass($modelClass) : null;
+
+        if (!$reflection?->isInstantiable()) {
             return static::emptyMetadata();
         }
+
+        $model = $reflection->newInstanceWithoutConstructor();
 
         $permissionKey = static::resolvePermissionKey($model, $modelClass);
         $groups = static::collectAllProtectionGroups($model, $permissionKey);

@@ -700,9 +700,11 @@ class TeamRoleSwitcherNodeProvider
             }
         }
 
-        // A scope holding a single team has nothing to count: the team can't be its own child.
+        // A scope holds only the teams its role can switch to and the path to them, so counting
+        // children never exposes a team the role does not reach, rolldown or not: without rolldown
+        // they are the other teams where the same role is held directly. A single team has none.
         $scopeTeamIds = $scope->teamIds();
-        $childrenCount = $scope->canRolldown && count($scopeTeamIds) > 1
+        $childrenCount = count($scopeTeamIds) > 1
             ? $this->teams->childrenForIdsTotal($mode, $teamId, $scopeTeamIds)
             : 0;
 

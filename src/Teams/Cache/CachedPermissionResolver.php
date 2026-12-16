@@ -51,8 +51,12 @@ class CachedPermissionResolver implements PermissionResolverInterface
                 $permissions = collect($this->getUserPermissionsOptimized($userId, $teamIds));
                 $permissionIndex = PermissionAccessIndex::fromPermissions($permissions);
 
-                // Materialize for subsequent requests (no-op on non-Redis).
-                $this->permissionSet->materialize($userId, $permissionIndex, $teamIds);
+                // Materialize for subsequent requests (no-op on non-Redis), but never freeze an
+                // empty resolution: it grants nothing, so a transient empty read (e.g. during a
+                // non-atomic role rebuild) would otherwise deny everything until the entry expires.
+                if (!$permissionIndex->isEmpty()) {
+                    $this->permissionSet->materialize($userId, $permissionIndex, $teamIds);
+                }
 
                 return $permissionIndex->allows($permissionKey, $type);
             }
@@ -181,7 +185,9 @@ class CachedPermissionResolver implements PermissionResolverInterface
                 $permissionIndex = PermissionAccessIndex::fromPermissions(
                     $this->getUserPermissionsOptimized($userId)
                 );
-                $this->permissionSet->materialize($userId, $permissionIndex, null);
+                if (!$permissionIndex->isEmpty()) {
+                    $this->permissionSet->materialize($userId, $permissionIndex, null);
+                }
 
                 $this->getAllAccessibleTeamsForUser($userId);
             } catch (\Throwable $e) {

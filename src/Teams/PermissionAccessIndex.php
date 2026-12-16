@@ -130,6 +130,16 @@ final class PermissionAccessIndex
         return isset($this->denyMembers[$permissionKey]);
     }
 
+    /**
+     * No allow and no deny members. An empty index grants nothing, so freezing it as a
+     * materialized answer would deny everything until it expires; callers use this to keep
+     * an empty resolution out of the cache and re-resolve it next time instead.
+     */
+    public function isEmpty(): bool
+    {
+        return empty($this->allowMembers) && empty($this->denyMembers);
+    }
+
     public function allowMembers(): array
     {
         return array_keys($this->allowMembers);

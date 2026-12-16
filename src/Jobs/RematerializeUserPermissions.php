@@ -21,7 +21,14 @@ class RematerializeUserPermissions implements ShouldQueue
     public int $tries = 3;
     public int $timeout = 60;
 
-    public function __construct(public int $userId) {}
+    public function __construct(public int $userId)
+    {
+        // Run only once the surrounding database transaction has committed. Role changes are
+        // often wrapped in a transaction (e.g. a bulk role sync); without this the job can read
+        // pre-commit state on another connection and freeze a stale permission set under the
+        // already-bumped cache version. ($afterCommit comes from the Queueable trait.)
+        $this->afterCommit = true;
+    }
 
     /**
      * Job-level deduplication key. Laravel's queue workers won't dedup by default,
@@ -42,11 +49,15 @@ class RematerializeUserPermissions implements ShouldQueue
 
         try {
             $permissions = $resolver->getUserPermissionsOptimized($this->userId);
-            $permissionSet->materialize(
-                $this->userId,
-                PermissionAccessIndex::fromPermissions($permissions),
-                null
-            );
+            $index = PermissionAccessIndex::fromPermissions($permissions);
+
+            // An empty resolution grants nothing; freezing it would lock the user out until the
+            // entry expires. Leave it unmaterialized so the next request resolves live instead.
+            if ($index->isEmpty()) {
+                return;
+            }
+
+            $permissionSet->materialize($this->userId, $index, null);
         } catch (\Throwable $e) {
             \Log::warning('RematerializeUserPermissions failed: ' . $e->getMessage(), [
                 'user_id' => $this->userId,
